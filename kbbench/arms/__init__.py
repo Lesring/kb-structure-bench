@@ -12,6 +12,13 @@ from pathlib import Path
 
 from kbbench.arms.recall import recall_score
 from kbbench.budget import Evidence
+from kbbench.embed import (
+    EMBEDDER_DIM,
+    EMBEDDER_MAX_POSITION_EMBEDDINGS,
+    EMBEDDER_NAME,
+    QUERY_INSTRUCTION,
+    load_embedder,
+)
 
 NVWABASE_COMMIT = "c9ec790a99c01641d566e38d8d7d7e6c63a24bcc"
 STUB_EMBEDDER_NAME = "stub-hash-v0"
@@ -198,15 +205,29 @@ class VectorStore(KnowledgeBase):
 
     arm = "vector"
 
-    def __init__(self, root: Path, embedder_name: str | None):
+    def __init__(self, root: Path, embedder_name: str | None, embed_fn=None):
         self.root = Path(root)
         self.root.mkdir(parents=True, exist_ok=True)
         self.path = self.root / "chunks.jsonl"
         self.embedder_name = embedder_name or STUB_EMBEDDER_NAME
-        if self.embedder_name != STUB_EMBEDDER_NAME:
+        if self.embedder_name == STUB_EMBEDDER_NAME:
+            self.dim = STUB_EMBEDDER_DIM
+            self._embed_fn = embed_fn or (lambda text: stub_hash_embed(text))
+            self.query_instruction = None
+            self.embedding_note = "stub-hash-v0 is a deterministic hash, not an embedding model"
+        elif self.embedder_name == EMBEDDER_NAME:
+            self.dim = EMBEDDER_DIM
+            self._embed_fn = embed_fn or load_embedder()
+            self.query_instruction = QUERY_INSTRUCTION
+            self.embedding_note = (
+                "BAAI/bge-small-zh-v1.5 quality is an appendix fact, not a structure result. "
+                f"Vectors use at most {EMBEDDER_MAX_POSITION_EMBEDDINGS} position embeddings; "
+                "stored text is not truncated to that length."
+            )
+        else:
             raise ValueError(
-                "only the labeled stub embedder is implemented; "
-                f"refusing to pretend {self.embedder_name!r} is configured"
+                f"refusing embedder {self.embedder_name!r}; "
+                f"known names are {STUB_EMBEDDER_NAME!r} and {EMBEDDER_NAME!r}"
             )
         self._n = 0
         if self.path.is_file():
@@ -225,8 +246,8 @@ class VectorStore(KnowledgeBase):
             "title": title.strip(),
             "text": text,
             "embedder": self.embedder_name,
-            "dim": STUB_EMBEDDER_DIM,
-            "vector": stub_hash_embed(f"{title}\n{text}"),
+            "dim": self.dim,
+            "vector": self._vector(f"{title}\n{text}", is_query=False),
         }
         with self.path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
@@ -237,10 +258,25 @@ class VectorStore(KnowledgeBase):
             return []
         return [json.loads(line) for line in self.path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
+    def _vector(self, text: str, *, is_query: bool) -> list[float]:
+        payload = text
+        if is_query and self.query_instruction:
+            payload = self.query_instruction + text
+        vector = [float(value) for value in self._embed_fn(payload)]
+        if len(vector) != self.dim:
+            raise ValueError(
+                f"embedder {self.embedder_name} returned dim {len(vector)}, expected {self.dim}"
+            )
+        return vector
+
     def search(self, query: str) -> list[Evidence]:
-        qv = stub_hash_embed(query)
+        qv = self._vector(query, is_query=True)
         ranked: list[Evidence] = []
         for row in self._rows():
+            if len(row["vector"]) != len(qv):
+                raise ValueError(
+                    f"chunk {row['id']} dim {len(row['vector'])} != query dim {len(qv)}"
+                )
             score = cosine(qv, row["vector"])
             ranked.append(
                 Evidence(id=row["id"], title=row["title"], text=row["text"], score=score)
@@ -269,7 +305,8 @@ class VectorStore(KnowledgeBase):
         return {
             "arm": self.arm,
             "embedder": self.embedder_name,
-            "dim": STUB_EMBEDDER_DIM,
+            "dim": self.dim,
+            "embedding_note": self.embedding_note,
             "chunks": public,
         }
 
@@ -345,12 +382,12 @@ class NotesStore(KnowledgeBase):
         return {"arm": self.arm, "sections": list(self._sections)}
 
 
-def open_store(arm: str, root: Path, embedder_name: str | None) -> KnowledgeBase:
+def open_store(arm: str, root: Path, embedder_name: str | None, embed_fn=None) -> KnowledgeBase:
     root.mkdir(parents=True, exist_ok=True)
     if arm == "graph":
         return GraphStore(root / "graph")
     if arm == "vector":
-        return VectorStore(root / "vector", embedder_name)
+        return VectorStore(root / "vector", embedder_name, embed_fn=embed_fn)
     if arm == "notes":
         return NotesStore(root / "notes")
     raise ValueError(f"unknown arm {arm!r}")

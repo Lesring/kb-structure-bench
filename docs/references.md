@@ -60,3 +60,22 @@
 
 - Juliet C/C++ 1.3 压缩包（已下载并在本机计算 sha256，与 SARD 页面摘要一致）：<https://zenodo.org/records/4701387>
 - SARD 套件页上的 sha256（对照用，不是本仓库发明的）：<https://samate.nist.gov/SARD/test-suites/112>
+
+## 2026-11-30 预实验冻结时打开
+
+- DeepSeek 创建聊天补全：<https://api-docs.deepseek.com/api/create-chat-completion/>
+- DeepSeek 价格：<https://api-docs.deepseek.com/quick_start/pricing>
+- DeepSeek 模型列表：<https://api-docs.deepseek.com/api/list-models/>
+- DeepSeek token 用量与官方分词器 zip 的说明页：<https://api-docs.deepseek.com/quick_start/token_usage/>
+- 官方分词器 zip：<https://cdn.deepseek.com/api-docs/deepseek_v4_tokenizer.zip>
+- DeepSeek 思考模式：<https://api-docs.deepseek.com/guides/thinking_mode>
+- DeepSeek 速率与 `user_id` 隔离：<https://api-docs.deepseek.com/quick_start/rate_limit>
+- DeepSeek V4 预览新闻（其中的 PDF 链接当天在仓库文件列表里找不到）：<https://api-docs.deepseek.com/news/news260424>
+- DeepSeek-V4.1-Flash 模型卡：<https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash>
+- DeepSeek-V4.1-Flash-1017 模型卡：<https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017>
+- V4.1-Flash 技术报告页面：<https://arxiv.org/abs/2609.19969>
+- `deepseek-ai/DeepSeek-V4-Pro` 的 Hugging Face 文件列表 API（91 个文件，无 PDF）：<https://huggingface.co/api/models/deepseek-ai/DeepSeek-V4-Pro>
+- `BAAI/bge-small-zh-v1.5` 模型卡：<https://huggingface.co/BAAI/bge-small-zh-v1.5>
+- 该模型的 `config.json`：<https://huggingface.co/BAAI/bge-small-zh-v1.5/raw/main/config.json>
+- 该模型的 Hugging Face 模型 API（参数量与 mit 许可字段）：<https://huggingface.co/api/models/BAAI/bge-small-zh-v1.5>
+- Juliet zip 再次下载：<https://zenodo.org/records/4701387>

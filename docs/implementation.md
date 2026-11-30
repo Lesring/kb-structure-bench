@@ -1,6 +1,6 @@
 # 实现说明
 
-这是 v0.1 的可运行骨架，不是论文结果。三臂共用 `kbbench.budget.cap_evidence`：先按该臂自己的顺序取回，再按同一个 `limit` 和同一个字符预算截断；放不下的那条被截断，后面更短的条不会顶上来。
+这是 v0.1 的可运行骨架，不是论文结果。三臂共用 `kbbench.budget.cap_evidence`：先按该臂自己的顺序取回，再按同一个 `limit` 和同一个预算截断；放不下的那条被截断，后面更短的条不会顶上来。stub 路径的预算是字符。预实验路径的预算是官方分词器上的 token。
 
 ## 图臂
 
@@ -8,11 +8,15 @@
 
 ## 向量臂与笔记臂
 
-向量臂目前只有名为 `stub-hash-v0`、32 维的确定性哈希，用来让管道和测试能跑。它不是嵌入模型，日志里必须写成这个名字。`embedding_model` 在 `config/v0.1.json` 里仍是 null。设计决定写明未选定嵌入模型时不能把向量臂当作正式实验；因此 `pipeline-check` 和 `run` 只在这个显式的 stub 上工作。笔记臂是单个 `NOTES.md`，搜索是子串。
+`pipeline-check` 和默认的 `run` / `batch` 仍用名为 `stub-hash-v0`、32 维的确定性哈希。它不是嵌入模型，日志里必须写成这个名字。
+
+预实验的向量臂是 `BAAI/bge-small-zh-v1.5`，512 维，本机 CPU。查询前加上模型卡里的中文检索指令，段落不加。嵌入质量只记在附录，不写成结构胜出。权重不进 git。缺运行时或权重时，正式路径拒绝运行，不退回 `stub-hash-v0`。笔记臂仍是单个 `NOTES.md`，搜索是子串。
 
 ## 模型
 
-没有接入在线模型。环境里若设置了 `KBBENCH_MODEL`，命令会拒绝运行，而不是假装已经调过。`config/v0.1.json` 里的 `pipeline_check_placeholders` 只给 stub 管道用，不是调参结果。字符预算不是 token；轨迹里的 `token_count_source` 为 `unset_tokenizer_char_proxy`。
+`config/v0.1.json` 的 `model` 是 `deepseek-flash`（服务版本 DeepSeek-V4.1-Flash-1017）。这不再让命令直接失败。默认 `run` 和 `batch` 仍走 stub，用 `pipeline_check_placeholders` 的字符预算。`KBBENCH_MODEL=stub-model` 同样走 stub。
+
+`KBBENCH_MODEL=deepseek-flash` 或 `--live` 才构造 DeepSeek 客户端。没有 `DEEPSEEK_API_KEY` 时命令退出，说明没有发送请求。退役 id `deepseek-chat`、`deepseek-reasoner`、`deepseek-v4-flash` 会被拒绝。请求体、64 token 的 `B_inject`、步数和费用上限写在 [status.md](status.md)。轨迹里每次模型调用单独标明 `api_usage` 或 `official_tokenizer`，两种来源不做平均数。stub 轨迹的 `token_count_source` 仍是 `unset_tokenizer_char_proxy`。
 
 ## Juliet
 
@@ -24,9 +28,21 @@ python3 -m kbbench prepare-tasks \
   --zip data/juliet/Juliet_Test_Suite_v1.3_for_C_Cpp.zip \
   --tasks config/tasks.v0.1.json \
   --out data/tasks
+python3 -m kbbench fetch-tokenizer
+python3 -m kbbench measure-tokens
+python3 -m kbbench fee-cap
 python3 -m kbbench pipeline-check --config config/v0.1.json
 python3 -m kbbench run --task-id t190 --arm graph --source-dir data/tasks/agent/t190
 ```
+
+`fetch-tokenizer` 下载官方分词器 zip 并核对 sha256。`fee-cap` 只打印预算闸。下面这条才会在有钥匙时访问 API，没有钥匙时退出且不发送请求：
+
+```bash
+DEEPSEEK_API_KEY=... python3 -m kbbench run --live \
+  --task-id t190 --arm graph --source-dir data/tasks/agent/t190
+```
+
+向量臂的正式路径还需要本机安装 `tokenizers` 和 `sentence-transformers`，并让 `BAAI/bge-small-zh-v1.5` 的权重可被 sentence-transformers 读到。测试用模拟 HTTP，不需要钥匙，也不需要权重。
 
 `prepare-tasks` 把脱敏后的 `file_1.c` 放进 `data/tasks/agent/<id>/`，把金标签放进 `data/tasks/gold/`。金标签不在 agent 目录里。
 
@@ -36,7 +52,11 @@ python3 -m kbbench run --task-id t190 --arm graph --source-dir data/tasks/agent/
 python3 -m kbbench batch --manifest config/batch.stub.json --config config/v0.1.json --out runs/stub-batch
 ```
 
-`config/batch.stub.json` 要在 `prepare-tasks` 之后才有 `source_dir`。下面的文件是占位，路径指向 `data/tasks`。没有模型密钥时不要把 stub 的 `unknown` 答案写成结构比较。
+`config/batch.stub.json` 要在 `prepare-tasks` 之后才有 `source_dir`。下面的文件是占位，路径指向 `data/tasks`。没有模型密钥时不要把 stub 的 `unknown` 答案写成结构比较。`--live` 的批量运行使用冻结后的 token 预算，并且在缺钥匙时同样拒绝。
+
+## 预实验限制
+
+每题新的 `user_id` 只是日志里的会话标识，加上文档里写明的 KV cache 隐私隔离。提供方没有承诺历史不会进入下一次请求。思考模式在这次冻结里关闭；若以后三臂都在地板上，按设计决定第 3 节先改共用提示或 `B_inject`，不要在同一次比较里混进思考模式。七题源码都不超过 1300 token，不能写成 1M 长上下文实验。
 
 ## 官方文件抽查（2026-11-18）
 
