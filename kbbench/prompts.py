@@ -7,6 +7,10 @@ WRITE_INSTRUCTIONS = """你在阅读已经去掉原路径和原文件名的源�
 写完即可，不要给出最终判定。只能使用提供的工具。
 """
 
+USER_WRITE = "开始阅读任务目录里的源码，并把观察写入知识库。只能使用工具。"
+
+USER_HANDOFF = "根据知识库回答。只能使用工具。"
+
 HANDOFF_INSTRUCTIONS = """你看不到源码，只能读知识库。根据知识库回答一个 JSON 对象，不要写别的文字。
 字段：
 - vulnerable: yes、no 或 unknown
@@ -56,3 +60,60 @@ FILE_TOOL_SPECS = [
         "parameters": ["path", "query"],
     },
 ]
+
+_PARAM_SCHEMA = {
+    "kb_write": {
+        "type": "object",
+        "properties": {
+            "title": {"type": "string"},
+            "body": {"type": "string"},
+            "depends_on": {"type": "array", "items": {"type": "string"}},
+        },
+        "required": ["title", "body"],
+    },
+    "kb_search": {
+        "type": "object",
+        "properties": {"query": {"type": "string"}},
+        "required": ["query"],
+    },
+    "kb_read": {
+        "type": "object",
+        "properties": {"id": {"type": "string"}},
+        "required": ["id"],
+    },
+    "kb_list": {"type": "object", "properties": {}},
+    "list_dir": {"type": "object", "properties": {}},
+    "read_file": {
+        "type": "object",
+        "properties": {"path": {"type": "string"}},
+        "required": ["path"],
+    },
+    "search_file": {
+        "type": "object",
+        "properties": {
+            "path": {"type": "string"},
+            "query": {"type": "string"},
+        },
+        "required": ["path", "query"],
+    },
+}
+
+
+def openai_tools(allow_files: bool) -> list[dict]:
+    """OpenAI-format tool list. Descriptions stay the shared Chinese text."""
+    specs = list(TOOL_SPECS)
+    if allow_files:
+        specs.extend(FILE_TOOL_SPECS)
+    tools = []
+    for spec in specs:
+        tools.append(
+            {
+                "type": "function",
+                "function": {
+                    "name": spec["name"],
+                    "description": spec["description"],
+                    "parameters": _PARAM_SCHEMA[spec["name"]],
+                },
+            }
+        )
+    return tools

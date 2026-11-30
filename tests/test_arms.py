@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 from kbbench.arms import GraphStore, NotesStore, VectorStore
+from kbbench.embed import EMBEDDER_DIM, EMBEDDER_NAME, QUERY_INSTRUCTION, EmbedderUnavailable, load_embedder
 from kbbench.session import Session
 
 
@@ -56,6 +57,37 @@ class ArmTest(unittest.TestCase):
             notes.write("b", "second", ["n001"])
             self.assertIn("depends_on: n001", notes.read("n002").text)
             self.assertEqual(notes.snapshot()["sections"][0]["id"], "n001")
+
+    def test_real_embedder_name_is_not_the_stub_hash(self):
+        seen = []
+
+        def embed(text: str):
+            seen.append(text)
+            vector = [0.0] * EMBEDDER_DIM
+            vector[0] = 1.0
+            return vector
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = VectorStore(Path(tmp), EMBEDDER_NAME, embed_fn=embed)
+            store.write("title", "passage body", None)
+            store.search("short query")
+        self.assertEqual(store.embedder_name, EMBEDDER_NAME)
+        self.assertNotIn("stub-hash-v0", store.snapshot()["embedder"])
+        self.assertFalse(seen[0].startswith(QUERY_INSTRUCTION))
+        self.assertTrue(seen[1].startswith(QUERY_INSTRUCTION))
+        self.assertIn("short query", seen[1])
+
+    def test_loader_rejects_a_wrong_dimension(self):
+        class FakeModel:
+            def encode(self, texts, normalize_embeddings=True, convert_to_numpy=True):
+                self.normalize = normalize_embeddings
+                return [[0.2, 0.3, 0.4]]
+
+        embed = load_embedder(loader=lambda *args, **kwargs: FakeModel())
+        with self.assertRaises(EmbedderUnavailable) as ctx:
+            embed("hello")
+        self.assertNotIn("stub-hash-v0", str(ctx.exception).split("returned")[0])
+        self.assertIn(str(EMBEDDER_DIM), str(ctx.exception))
 
 
 if __name__ == "__main__":

@@ -33,16 +33,24 @@ class Session:
         store: KnowledgeBase,
         *,
         limit: int,
-        budget_chars: int,
+        budget_chars: int | None = None,
         source_root: Path | None,
         allow_files: bool,
+        budget_tokens: int | None = None,
+        token_counter=None,
     ):
         self.store = store
         self.limit = limit
         self.budget_chars = budget_chars
+        self.budget_tokens = budget_tokens
+        self.token_counter = token_counter
         self.source_root = source_root
         self.allow_files = allow_files
         self.events: list[dict] = []
+        if (budget_chars is None) == (budget_tokens is None):
+            raise ValueError("set exactly one of budget_chars or budget_tokens")
+        if budget_tokens is not None and token_counter is None:
+            raise ValueError("budget_tokens requires token_counter")
 
     def tool_names(self) -> list[str]:
         names = ["kb_write", "kb_search", "kb_read", "kb_list"]
@@ -66,36 +74,24 @@ class Session:
             return node_id
         if name == "kb_search":
             ranked = self.store.search(str(args.get("query") or ""))
-            capped, cut = cap_evidence(ranked, limit=self.limit, budget_chars=self.budget_chars)
-            self.events.append(
-                {
-                    "tool": name,
-                    "returned": len(capped),
-                    "truncated_chars": cut,
-                    "chars": sum(len(item.text) for item in capped),
-                }
-            )
+            capped, cut = self._cap(ranked, limit=self.limit)
+            self.events.append(self._cap_event(name, capped, cut))
             return render_evidence(capped)
         if name == "kb_read":
             try:
                 item = self.store.read(str(args["id"]))
             except KeyError as exc:
                 raise ToolError(f"unknown id {args.get('id')}") from exc
-            capped, cut = cap_evidence([item], limit=1, budget_chars=self.budget_chars)
-            self.events.append({"tool": name, "truncated_chars": cut, "chars": len(capped[0].text)})
+            capped, cut = self._cap([item], limit=1)
+            self.events.append(self._cap_event(name, capped, cut))
             return render_evidence(capped)
         if name == "kb_list":
             listed = self.store.list_records()
-            capped, cut = cap_evidence(listed, limit=self.limit, budget_chars=self.budget_chars)
+            capped, cut = self._cap(listed, limit=self.limit)
             blob = render_evidence(capped)
-            self.events.append(
-                {
-                    "tool": name,
-                    "returned": len(capped),
-                    "truncated_chars": cut,
-                    "chars": len(blob),
-                }
-            )
+            event = self._cap_event(name, capped, cut)
+            event["chars"] = len(blob)
+            self.events.append(event)
             return blob
         if name == "list_dir":
             assert self.source_root is not None
@@ -126,13 +122,35 @@ class Session:
             raise ToolError("file not in the task directory")
         return path.read_text(encoding="utf-8", errors="replace")
 
+    def _cap(self, units: list[Evidence], *, limit: int):
+        if self.budget_tokens is not None:
+            return cap_evidence(
+                units,
+                limit=limit,
+                budget_tokens=self.budget_tokens,
+                token_counter=self.token_counter,
+            )
+        return cap_evidence(units, limit=limit, budget_chars=self.budget_chars)
+
+    def _cap_event(self, name: str, capped: list[Evidence], cut: int) -> dict:
+        event = {
+            "tool": name,
+            "returned": len(capped),
+            "chars": sum(len(item.text) for item in capped),
+        }
+        if self.budget_tokens is not None:
+            event["truncated_tokens"] = cut
+        else:
+            event["truncated_chars"] = cut
+        return event
+
 
 class StubModel:
     """Scripted model. name is stub-model, not a paper system."""
 
     name = "stub-model"
 
-    def run_write(self, session: Session) -> None:
+    def run_write(self, session: Session, **_ignored) -> None:
         listing = session.call("list_dir", {})
         first = listing.splitlines()[0]
         text = session.call("read_file", {"path": first})
@@ -145,7 +163,7 @@ class StubModel:
             },
         )
 
-    def run_handoff(self, session: Session) -> str:
+    def run_handoff(self, session: Session, **_ignored) -> str:
         session.call("kb_list", {})
         session.call("kb_search", {"query": "note"})
         answer = {
