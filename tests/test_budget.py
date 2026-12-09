@@ -16,6 +16,24 @@ class BudgetTest(unittest.TestCase):
         self.assertEqual(cut, 50)
         self.assertEqual(chosen[0].truncated_chars, 50)
 
+    def test_token_budget_does_not_replace_a_long_unit(self):
+        class Counter:
+            def count(self, text: str) -> int:
+                return len(text.split()) if text else 0
+
+            def truncate(self, text: str, max_tokens: int) -> str:
+                return " ".join(text.split()[:max_tokens])
+
+        units = [
+            Evidence(id="a", title="long", text="one two three four five", score=0.9),
+            Evidence(id="b", title="short", text="only", score=0.1),
+        ]
+        chosen, cut = cap_evidence(units, limit=3, budget_tokens=3, token_counter=Counter())
+        self.assertEqual([item.id for item in chosen], ["a"])
+        self.assertEqual(chosen[0].text, "one two three")
+        self.assertEqual(chosen[0].truncated_tokens, 2)
+        self.assertEqual(cut, 2)
+
     def test_limit_counts_units_not_only_chars(self):
         units = [Evidence(id=str(i), title="", text="ab", score=None) for i in range(5)]
         chosen, cut = cap_evidence(units, limit=2, budget_chars=100)

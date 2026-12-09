@@ -2,7 +2,7 @@
 
 这个仓库跟踪一件还没有被测清楚的事：长周期、多智能体工作里，**知识库的结构**是否决定效果和开销。下游任务用来衡量知识库质量，范围是程序分析与漏洞发现（判断、定位、关联、交接），不包括编写利用代码或攻击步骤。
 
-当前状态：**v0.1 骨架已能跑通 stub 管道，没有真实模型实验，没有论文结果。** 配置里仍为 null 的模型、`B_inject` 和步数是待定参数，不是调过的默认值。
+当前状态：**v0.1 骨架能跑通 stub 管道；2026-11-30 已用冻结参数跑完 7×3×1 付费预实验（n=1，不是论文结果）；2026-12-01 又冻结了确认跑的共用提示、`B_inject`（95 token）和输出上限（1024）。** 模型仍是 `deepseek-flash`（DeepSeek-V4.1-Flash-1017）。这些数是开跑闸，不是调出来的分数。清单在 [docs/status.md](docs/status.md)。
 
 ## 为什么先看结构
 
@@ -49,12 +49,13 @@ python3 -m kbbench prepare-tasks \
   --zip data/juliet/Juliet_Test_Suite_v1.3_for_C_Cpp.zip \
   --tasks config/tasks.v0.1.json \
   --out data/tasks
+python3 -m kbbench fetch-tokenizer
 python3 -m kbbench pipeline-check --config config/v0.1.json
 python3 -m kbbench batch --manifest config/batch.stub.json --out runs/stub-batch
 ```
 
-`data/` 和 `runs/` 已 gitignore。没有在线模型客户端。设置 `KBBENCH_MODEL` 时命令会拒绝运行。
+`data/` 和 `runs/` 已 gitignore。默认 `run` / `batch` 仍是 stub。`KBBENCH_MODEL=deepseek-flash` 或 `--live` 会走 DeepSeek 客户端；没有 `DEEPSEEK_API_KEY` 时退出，并且不发送请求。`KBBENCH_MODEL=stub-model` 不会再被当成“还没有客户端”而直接失败。
 
 ## 下一步
 
-正式的 16 题 × 3 臂 × 3 次还没有开始。缺的是：按设计决定第 4 节选定模型并冻结 `B_inject` 与步数、选定真实嵌入模型、以及决定是否把 Juliet 一题拆成“只有缺陷函数 / 只有对照函数”。当前 7 题清单是子集，stub 答案不能用来比较结构。
+7 题 × 3 臂 × 1 次的付费预实验已经在 2026-11-30 18:09:59–18:16:07（Asia/Shanghai）跑完，三臂类别字段都是 `unknown`，按 2026-12-01 冻结的地板规则整批仍在地板上。那次测量不是论文结果，也不能用来比较结构。下一步是同一 7 题的确认跑（改过共用提示和 `B_inject=95`、`max_tokens=1024`），只能在非峰值窗口带 `--live` 启动；命令和费用闸写在 [docs/status.md](docs/status.md) 与 [docs/implementation.md](docs/implementation.md)。只有确认跑按地板规则离开地板之后，才考虑 7×3×3。16 题拆分仍未冻结。stub 的 `unknown` 不能用来比较结构。七题源码都不超过 1300 token，不能写成 1M 长上下文结果。
