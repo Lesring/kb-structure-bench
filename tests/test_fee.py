@@ -27,8 +27,12 @@ class FeeTest(unittest.TestCase):
             [],
         )
         ratios = source_ratios(sources, b_inject)
-        self.assertEqual(ratios["t457"], "2.984375")
-        self.assertEqual(ratios["t369"], "20.3125")
+        self.assertEqual(ratios["t457"], "2.010526315789473684210526316")
+        self.assertEqual(ratios["t369"], "13.68421052631578947368421053")
+        self.assertEqual(
+            flagged_short_tasks(sources, 96, ratio_below=float(cfg["long_context_ratio_below"])),
+            ["t457"],
+        )
 
     def test_grid_uses_cache_miss_prices_only(self):
         per = fee_cap(
@@ -64,26 +68,30 @@ class FrozenFeeSnapshotTest(unittest.TestCase):
         handoff_base = prompt_base_tokens(
             tok, allow_files=False, user_text=USER_HANDOFF, system_text=HANDOFF_INSTRUCTIONS
         )
-        self.assertEqual(write_base, 452)
-        self.assertEqual(handoff_base, 337)
+        self.assertEqual(write_base, 566)
+        self.assertEqual(handoff_base, 421)
         per = fee_cap(
             n_steps=8,
-            max_output_tokens=512,
+            max_output_tokens=1024,
             max_tool_calls=4,
             write_base_tokens=write_base,
             handoff_base_tokens=handoff_base,
             write_tool_result_tokens=1300 + 128,
-            handoff_tool_result_tokens=64 + 128,
+            handoff_tool_result_tokens=95 + 128,
             safety_factor=2,
             tasks=7,
             arms=3,
         )
         one = grid_usd(per["per_run_input_tokens"], per["per_run_output_tokens"], 21)
         three = grid_usd(per["per_run_input_tokens"], per["per_run_output_tokens"], 63)
-        self.assertEqual(one["off_peak_usd_ceil_cents"], "1.47")
-        self.assertEqual(one["peak_usd_ceil_cents"], "2.94")
-        self.assertEqual(three["off_peak_usd_ceil_cents"], "4.41")
-        self.assertEqual(three["peak_usd_ceil_cents"], "8.81")
+        self.assertEqual(one["input_tokens_cap"], 10506384)
+        self.assertEqual(one["output_tokens_cap"], 344064)
+        self.assertEqual(one["off_peak_usd_ceil_cents"], "1.79")
+        self.assertEqual(one["peak_usd_ceil_cents"], "3.57")
+        self.assertEqual(three["input_tokens_cap"], 31519152)
+        self.assertEqual(three["output_tokens_cap"], 1032192)
+        self.assertEqual(three["off_peak_usd_ceil_cents"], "5.35")
+        self.assertEqual(three["peak_usd_ceil_cents"], "10.7")
 
 
 if __name__ == "__main__":

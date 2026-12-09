@@ -16,7 +16,7 @@
 
 `config/v0.1.json` 的 `model` 是 `deepseek-flash`（服务版本 DeepSeek-V4.1-Flash-1017）。这不再让命令直接失败。默认 `run` 和 `batch` 仍走 stub，用 `pipeline_check_placeholders` 的字符预算。`KBBENCH_MODEL=stub-model` 同样走 stub。
 
-`KBBENCH_MODEL=deepseek-flash` 或 `--live` 才构造 DeepSeek 客户端。没有 `DEEPSEEK_API_KEY` 时命令退出，说明没有发送请求。退役 id `deepseek-chat`、`deepseek-reasoner`、`deepseek-v4-flash` 会被拒绝。请求体、64 token 的 `B_inject`、步数和费用上限写在 [status.md](status.md)。轨迹里每次模型调用单独标明 `api_usage` 或 `official_tokenizer`，两种来源不做平均数。stub 轨迹的 `token_count_source` 仍是 `unset_tokenizer_char_proxy`。
+`KBBENCH_MODEL=deepseek-flash` 或 `--live` 才构造 DeepSeek 客户端。没有 `DEEPSEEK_API_KEY` 时命令退出，说明没有发送请求。退役 id `deepseek-chat`、`deepseek-reasoner`、`deepseek-v4-flash` 会被拒绝。请求体、当前的 `B_inject`（2026-12-01 确认为 95 token）、步数、输出上限和费用上限写在 [status.md](status.md)。轨迹里每次模型调用单独标明 `api_usage` 或 `official_tokenizer`，两种来源不做平均数。stub 轨迹的 `token_count_source` 仍是 `unset_tokenizer_char_proxy`。
 
 ## Juliet
 
@@ -56,7 +56,19 @@ python3 -m kbbench batch --manifest config/batch.stub.json --config config/v0.1.
 
 ## 预实验限制
 
-每题新的 `user_id` 只是日志里的会话标识，加上文档里写明的 KV cache 隐私隔离。提供方没有承诺历史不会进入下一次请求。思考模式在这次冻结里关闭；若以后三臂都在地板上，按设计决定第 3 节先改共用提示或 `B_inject`，不要在同一次比较里混进思考模式。七题源码都不超过 1300 token，不能写成 1M 长上下文实验。
+每题新的 `user_id` 只是日志里的会话标识，加上文档里写明的 KV cache 隐私隔离。提供方没有承诺历史不会进入下一次请求。思考模式在这次冻结里关闭；若确认跑后三臂都还在地板上，按设计决定第 3 节和第 3.1 节处理，不要在同一次比较里混进思考模式。七题源码都不超过 1300 token，不能写成 1M 长上下文实验。
+
+2026-11-30 的 7×3×1 付费预实验已经跑完，测量见 [status.md](status.md)。确认跑（同一 7 题，新提示与 `B_inject=95`）必须在非峰值窗口启动。工作日高峰是 Asia/Shanghai 09:00–12:00 和 14:00–18:00。不要覆盖已有轨迹目录。从本仓库根目录：
+
+```bash
+python3 -m kbbench fee-cap --config config/v0.1.json
+python3 -m kbbench batch --live \
+  --config config/v0.1.json \
+  --manifest config/batch.v0.1-7x3x1.json \
+  --out runs/confirm-7x3x1-20261201
+```
+
+需要已安装官方分词器、已 `prepare-tasks` 的 `data/tasks/agent/t*`，以及环境变量 `DEEPSEEK_API_KEY`。不要在命令或日志里打印钥匙。
 
 ## 官方文件抽查（2026-11-18）
 

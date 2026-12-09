@@ -2,7 +2,7 @@
 
 这个仓库跟踪一件还没有被测清楚的事：长周期、多智能体工作里，**知识库的结构**是否决定效果和开销。下游任务用来衡量知识库质量，范围是程序分析与漏洞发现（判断、定位、关联、交接），不包括编写利用代码或攻击步骤。
 
-当前状态：**v0.1 骨架能跑通 stub 管道；2026-11-30 已把 DeepSeek 预实验参数冻结进配置，没有付费调用，没有论文结果。** 冻结的模型是 `deepseek-flash`（DeepSeek-V4.1-Flash-1017），`B_inject` 是 64 token。这些数是开跑前的闸，不是调出来的分数。清单在 [docs/status.md](docs/status.md)。
+当前状态：**v0.1 骨架能跑通 stub 管道；2026-11-30 已用冻结参数跑完 7×3×1 付费预实验（n=1，不是论文结果）；2026-12-01 又冻结了确认跑的共用提示、`B_inject`（95 token）和输出上限（1024）。** 模型仍是 `deepseek-flash`（DeepSeek-V4.1-Flash-1017）。这些数是开跑闸，不是调出来的分数。清单在 [docs/status.md](docs/status.md)。
 
 ## 为什么先看结构
 
@@ -58,4 +58,4 @@ python3 -m kbbench batch --manifest config/batch.stub.json --out runs/stub-batch
 
 ## 下一步
 
-7 题 × 3 臂 × 1 次的付费预实验还没有开始。模型、`B_inject`（64 token）、`N_steps`（8）、输出上限（512）、非思考解码和嵌入模型 `BAAI/bge-small-zh-v1.5`（512 维）已经冻结，费用上限也写了。还缺 `DEEPSEEK_API_KEY`。16 题拆分仍未冻结。stub 的 `unknown` 不能用来比较结构。七题源码都不超过 1300 token，不能写成 1M 长上下文结果。
+7 题 × 3 臂 × 1 次的付费预实验已经在 2026-11-30 18:09:59–18:16:07（Asia/Shanghai）跑完，三臂类别字段都是 `unknown`，按 2026-12-01 冻结的地板规则整批仍在地板上。那次测量不是论文结果，也不能用来比较结构。下一步是同一 7 题的确认跑（改过共用提示和 `B_inject=95`、`max_tokens=1024`），只能在非峰值窗口带 `--live` 启动；命令和费用闸写在 [docs/status.md](docs/status.md) 与 [docs/implementation.md](docs/implementation.md)。只有确认跑按地板规则离开地板之后，才考虑 7×3×3。16 题拆分仍未冻结。stub 的 `unknown` 不能用来比较结构。七题源码都不超过 1300 token，不能写成 1M 长上下文结果。
